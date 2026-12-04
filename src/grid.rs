@@ -1,4 +1,5 @@
 //! A rectangular grid of cells.
+use crate::rule::Rule;
 
 /// A grid of cells. `true` means a cell is alive (filled).
 #[derive(Debug, Clone, PartialEq)]
@@ -72,6 +73,21 @@ impl Grid {
         }
         count
     }
+
+    /// Returns the next generation of this grid under `rule`.
+    /// All cells update at once, based on this grid.
+    /// Cells outside the grid count as alive if `outside_alive` is true.
+    pub fn step(&self, rule: &Rule, outside_alive: bool) -> Grid {
+        let mut next = Grid::new(self.width, self.height);
+        for y in 0..self.height {
+            for x in 0..self.width {
+                let alive = self.get(x, y);
+                let neighbors = self.count_neighbors(x, y, outside_alive);
+                next.set(x, y, rule.next_state(alive, neighbors));
+            }
+        }
+        next
+    }
 }
 
 #[cfg(test)]
@@ -138,4 +154,25 @@ fn full_grid_counts() {
     }
     assert_eq!(grid.count_neighbors(1, 1, false), 8);
     assert_eq!(grid.count_neighbors(0, 0, false), 3);
+}
+
+#[test]
+fn blinker_flips_every_round() {
+    let rule = Rule::parse("B3/S23").unwrap();
+    let mut start = Grid::new(5, 5);
+    start.set(1, 2, true);
+    start.set(2, 2, true);
+    start.set(3, 2, true);
+
+    let after_one = start.step(&rule, false);
+    // Now vertical.
+    assert!(after_one.get(2, 1));
+    assert!(after_one.get(2, 2));
+    assert!(after_one.get(2, 3));
+    assert!(!after_one.get(1, 2));
+    assert!(!after_one.get(3, 2));
+
+    // After a second round it is horizontal again.
+    let after_two = after_one.step(&rule, false);
+    assert_eq!(after_two, start);
 }
