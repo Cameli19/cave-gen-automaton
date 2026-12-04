@@ -1,5 +1,7 @@
 //! A rectangular grid of cells.
 use crate::rule::Rule;
+use rand::rngs::StdRng;
+use rand::{RngExt, SeedableRng};
 
 /// A grid of cells. `true` means a cell is alive (filled).
 #[derive(Debug, Clone, PartialEq)]
@@ -17,6 +19,19 @@ impl Grid {
             height,
             cells: vec![false; width * height],
         }
+    }
+
+    /// Makes a grid where each cell is alive with probability `fill`
+    /// (0.0 to 1.0). The same `seed` always gives the same grid.
+    pub fn random(width: usize, height: usize, fill: f64, seed: u64) -> Grid {
+        let mut rng = StdRng::seed_from_u64(seed);
+        let mut grid = Grid::new(width, height);
+        for y in 0..height {
+            for x in 0..width {
+                grid.set(x, y, rng.random_bool(fill));
+            }
+        }
+        grid
     }
 
     /// Returns the number of columns.
@@ -103,6 +118,19 @@ impl Grid {
             text.push('\n');
         }
         text
+    }
+
+    /// Counts the live cells in the whole grid.
+    pub fn count_alive(&self) -> usize {
+        let mut count = 0;
+        for y in 0..self.height {
+            for x in 0..self.width {
+                if self.get(x, y) {
+                    count += 1;
+                }
+            }
+        }
+        count
     }
 }
 
@@ -199,4 +227,64 @@ fn text_output() {
     grid.set(0, 0, true);
     grid.set(2, 1, true);
     assert_eq!(grid.to_text(), "#..\n..#\n");
+}
+
+#[test]
+fn same_seed_gives_same_grid() {
+    let a = Grid::random(10, 8, 0.4, 42);
+    let b = Grid::random(10, 8, 0.4, 42);
+    assert_eq!(a, b);
+}
+
+#[test]
+fn different_seed_gives_different_grid() {
+    let a = Grid::random(10, 8, 0.4, 1);
+    let b = Grid::random(10, 8, 0.4, 2);
+    assert_ne!(a, b);
+}
+
+#[test]
+fn fill_extremes() {
+    let empty = Grid::random(4, 4, 0.0, 7);
+    let full = Grid::random(4, 4, 1.0, 7);
+    for y in 0..4 {
+        for x in 0..4 {
+            assert!(!empty.get(x, y));
+            assert!(full.get(x, y));
+        }
+    }
+}
+
+#[test]
+fn counts_alive_cells() {
+    let mut grid = Grid::new(3, 3);
+    assert_eq!(grid.count_alive(), 0);
+    grid.set(0, 0, true);
+    grid.set(2, 2, true);
+    assert_eq!(grid.count_alive(), 2);
+}
+
+#[test]
+fn glider_moves_diagonally() {
+    let rule = Rule::parse("B3/S23").unwrap();
+    let mut grid = Grid::new(8, 8);
+    // The five cells of a glider.
+    grid.set(1, 0, true);
+    grid.set(2, 1, true);
+    grid.set(0, 2, true);
+    grid.set(1, 2, true);
+    grid.set(2, 2, true);
+
+    for _ in 0..4 {
+        grid = grid.step(&rule, false);
+    }
+
+    // The same shape, moved one cell right and one cell down.
+    let mut expected = Grid::new(8, 8);
+    expected.set(2, 1, true);
+    expected.set(3, 2, true);
+    expected.set(1, 3, true);
+    expected.set(2, 3, true);
+    expected.set(3, 3, true);
+    assert_eq!(grid, expected);
 }
