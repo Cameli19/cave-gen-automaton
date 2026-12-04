@@ -88,6 +88,22 @@ impl Grid {
         }
         next
     }
+
+    /// Turns the grid into text. Alive cells are '#', dead cells are '.'.
+    pub fn to_text(&self) -> String {
+        let mut text = String::new();
+        for y in 0..self.height {
+            for x in 0..self.width {
+                if self.get(x, y) {
+                    text.push('#');
+                } else {
+                    text.push('.');
+                }
+            }
+            text.push('\n');
+        }
+        text
+    }
 }
 
 #[cfg(test)]
@@ -175,4 +191,12 @@ fn blinker_flips_every_round() {
     // After a second round it is horizontal again.
     let after_two = after_one.step(&rule, false);
     assert_eq!(after_two, start);
+}
+
+#[test]
+fn text_output() {
+    let mut grid = Grid::new(3, 2);
+    grid.set(0, 0, true);
+    grid.set(2, 1, true);
+    assert_eq!(grid.to_text(), "#..\n..#\n");
 }
