@@ -1,0 +1,85 @@
+//! A rectangular grid of cells.
+
+/// A grid of cells. `true` means a cell is alive (filled).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Grid {
+    width: usize,
+    height: usize,
+    cells: Vec<bool>,
+}
+
+impl Grid {
+    /// Makes a grid of the given size with every cell dead.
+    pub fn new(width: usize, height: usize) -> Grid {
+        Grid {
+            width,
+            height,
+            cells: vec![false; width * height],
+        }
+    }
+
+    /// Returns the number of columns.
+    pub fn width(&self) -> usize {
+        self.width
+    }
+
+    /// Returns the number of rows.
+    pub fn height(&self) -> usize {
+        self.height
+    }
+
+    /// Returns whether the cell at column `x`, row `y` is alive.
+    /// Positions outside the grid count as dead.
+    pub fn get(&self, x: usize, y: usize) -> bool {
+        if x >= self.width || y >= self.height {
+            return false;
+        }
+        self.cells[y * self.width + x]
+    }
+
+    /// Sets the cell at column `x`, row `y`.
+    /// Positions outside the grid are ignored.
+    pub fn set(&mut self, x: usize, y: usize, alive: bool) {
+        if x < self.width && y < self.height {
+            self.cells[y * self.width + x] = alive;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_grid_is_all_dead() {
+        let grid = Grid::new(3, 2);
+        assert_eq!(grid.width(), 3);
+        assert_eq!(grid.height(), 2);
+        for y in 0..2 {
+            for x in 0..3 {
+                assert!(!grid.get(x, y));
+            }
+        }
+    }
+
+    #[test]
+    fn set_and_get() {
+        let mut grid = Grid::new(3, 2);
+        grid.set(2, 1, true);
+        assert!(grid.get(2, 1));
+        // Other cells are unchanged. This catches swapped x and y.
+        assert!(!grid.get(1, 2));
+        assert!(!grid.get(0, 0));
+        assert!(!grid.get(2, 0));
+    }
+
+    #[test]
+    fn outside_the_grid_is_dead_and_safe() {
+        let mut grid = Grid::new(3, 2);
+        grid.set(3, 0, true); // ignored, must not panic
+        grid.set(0, 2, true); // ignored, must not panic
+        assert!(!grid.get(3, 0));
+        assert!(!grid.get(0, 2));
+        assert!(!grid.get(usize::MAX, usize::MAX));
+    }
+}
