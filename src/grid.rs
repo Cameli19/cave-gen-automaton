@@ -44,6 +44,34 @@ impl Grid {
             self.cells[y * self.width + x] = alive;
         }
     }
+
+    /// Counts the live cells among the 8 neighbors of `(x, y)`.
+    /// Neighbors outside the grid count as alive if `outside_alive` is true.
+    pub fn count_neighbors(&self, x: usize, y: usize, outside_alive: bool) -> usize {
+        let mut count = 0;
+        for dy in -1..=1 {
+            for dx in -1..=1 {
+                if dx == 0 && dy == 0 {
+                    continue;
+                }
+                let nx = x as isize + dx;
+                let ny = y as isize + dy;
+                let alive = if nx < 0
+                    || ny < 0
+                    || nx >= self.width as isize
+                    || ny >= self.height as isize
+                {
+                    outside_alive
+                } else {
+                    self.get(nx as usize, ny as usize)
+                };
+                if alive {
+                    count += 1;
+                }
+            }
+        }
+        count
+    }
 }
 
 #[cfg(test)]
@@ -82,4 +110,32 @@ mod tests {
         assert!(!grid.get(0, 2));
         assert!(!grid.get(usize::MAX, usize::MAX));
     }
+}
+
+#[test]
+fn neighbors_of_a_single_cell() {
+    let mut grid = Grid::new(3, 3);
+    grid.set(1, 1, true);
+    assert_eq!(grid.count_neighbors(0, 0, false), 1);
+    assert_eq!(grid.count_neighbors(1, 1, false), 0);
+}
+
+#[test]
+fn edges_use_the_outside_setting() {
+    let grid = Grid::new(3, 3);
+    assert_eq!(grid.count_neighbors(0, 0, false), 0);
+    assert_eq!(grid.count_neighbors(0, 0, true), 5);
+    assert_eq!(grid.count_neighbors(1, 1, true), 0);
+}
+
+#[test]
+fn full_grid_counts() {
+    let mut grid = Grid::new(3, 3);
+    for y in 0..3 {
+        for x in 0..3 {
+            grid.set(x, y, true);
+        }
+    }
+    assert_eq!(grid.count_neighbors(1, 1, false), 8);
+    assert_eq!(grid.count_neighbors(0, 0, false), 3);
 }
