@@ -89,6 +89,25 @@ impl Grid {
         count
     }
 
+    /// Returns the cells directly above, below, left and right of `(x, y)`
+    /// that are inside the grid.
+    pub fn side_neighbors(&self, x: usize, y: usize) -> Vec<(usize, usize)> {
+        let mut result = Vec::new();
+        if x > 0 {
+            result.push((x - 1, y));
+        }
+        if x + 1 < self.width {
+            result.push((x + 1, y));
+        }
+        if y > 0 {
+            result.push((x, y - 1));
+        }
+        if y + 1 < self.height {
+            result.push((x, y + 1));
+        }
+        result
+    }
+
     /// Returns the next generation of this grid under `rule`.
     /// All cells update at once, based on this grid.
     /// Cells outside the grid count as alive if `outside_alive` is true.
@@ -170,121 +189,129 @@ mod tests {
         assert!(!grid.get(0, 2));
         assert!(!grid.get(usize::MAX, usize::MAX));
     }
-}
 
-#[test]
-fn neighbors_of_a_single_cell() {
-    let mut grid = Grid::new(3, 3);
-    grid.set(1, 1, true);
-    assert_eq!(grid.count_neighbors(0, 0, false), 1);
-    assert_eq!(grid.count_neighbors(1, 1, false), 0);
-}
+    #[test]
+    fn neighbors_of_a_single_cell() {
+        let mut grid = Grid::new(3, 3);
+        grid.set(1, 1, true);
+        assert_eq!(grid.count_neighbors(0, 0, false), 1);
+        assert_eq!(grid.count_neighbors(1, 1, false), 0);
+    }
 
-#[test]
-fn edges_use_the_outside_setting() {
-    let grid = Grid::new(3, 3);
-    assert_eq!(grid.count_neighbors(0, 0, false), 0);
-    assert_eq!(grid.count_neighbors(0, 0, true), 5);
-    assert_eq!(grid.count_neighbors(1, 1, true), 0);
-}
+    #[test]
+    fn edges_use_the_outside_setting() {
+        let grid = Grid::new(3, 3);
+        assert_eq!(grid.count_neighbors(0, 0, false), 0);
+        assert_eq!(grid.count_neighbors(0, 0, true), 5);
+        assert_eq!(grid.count_neighbors(1, 1, true), 0);
+    }
 
-#[test]
-fn full_grid_counts() {
-    let mut grid = Grid::new(3, 3);
-    for y in 0..3 {
-        for x in 0..3 {
-            grid.set(x, y, true);
+    #[test]
+    fn full_grid_counts() {
+        let mut grid = Grid::new(3, 3);
+        for y in 0..3 {
+            for x in 0..3 {
+                grid.set(x, y, true);
+            }
+        }
+        assert_eq!(grid.count_neighbors(1, 1, false), 8);
+        assert_eq!(grid.count_neighbors(0, 0, false), 3);
+    }
+
+    #[test]
+    fn blinker_flips_every_round() {
+        let rule = Rule::parse("B3/S23").unwrap();
+        let mut start = Grid::new(5, 5);
+        start.set(1, 2, true);
+        start.set(2, 2, true);
+        start.set(3, 2, true);
+
+        let after_one = start.step(&rule, false);
+        // Now vertical.
+        assert!(after_one.get(2, 1));
+        assert!(after_one.get(2, 2));
+        assert!(after_one.get(2, 3));
+        assert!(!after_one.get(1, 2));
+        assert!(!after_one.get(3, 2));
+
+        // After a second round it is horizontal again.
+        let after_two = after_one.step(&rule, false);
+        assert_eq!(after_two, start);
+    }
+
+    #[test]
+    fn text_output() {
+        let mut grid = Grid::new(3, 2);
+        grid.set(0, 0, true);
+        grid.set(2, 1, true);
+        assert_eq!(grid.to_text(), "#..\n..#\n");
+    }
+
+    #[test]
+    fn same_seed_gives_same_grid() {
+        let a = Grid::random(10, 8, 0.4, 42);
+        let b = Grid::random(10, 8, 0.4, 42);
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn different_seed_gives_different_grid() {
+        let a = Grid::random(10, 8, 0.4, 1);
+        let b = Grid::random(10, 8, 0.4, 2);
+        assert_ne!(a, b);
+    }
+
+    #[test]
+    fn fill_extremes() {
+        let empty = Grid::random(4, 4, 0.0, 7);
+        let full = Grid::random(4, 4, 1.0, 7);
+        for y in 0..4 {
+            for x in 0..4 {
+                assert!(!empty.get(x, y));
+                assert!(full.get(x, y));
+            }
         }
     }
-    assert_eq!(grid.count_neighbors(1, 1, false), 8);
-    assert_eq!(grid.count_neighbors(0, 0, false), 3);
-}
 
-#[test]
-fn blinker_flips_every_round() {
-    let rule = Rule::parse("B3/S23").unwrap();
-    let mut start = Grid::new(5, 5);
-    start.set(1, 2, true);
-    start.set(2, 2, true);
-    start.set(3, 2, true);
+    #[test]
+    fn counts_alive_cells() {
+        let mut grid = Grid::new(3, 3);
+        assert_eq!(grid.count_alive(), 0);
+        grid.set(0, 0, true);
+        grid.set(2, 2, true);
+        assert_eq!(grid.count_alive(), 2);
+    }
 
-    let after_one = start.step(&rule, false);
-    // Now vertical.
-    assert!(after_one.get(2, 1));
-    assert!(after_one.get(2, 2));
-    assert!(after_one.get(2, 3));
-    assert!(!after_one.get(1, 2));
-    assert!(!after_one.get(3, 2));
+    #[test]
+    fn glider_moves_diagonally() {
+        let rule = Rule::parse("B3/S23").unwrap();
+        let mut grid = Grid::new(8, 8);
+        // The five cells of a glider.
+        grid.set(1, 0, true);
+        grid.set(2, 1, true);
+        grid.set(0, 2, true);
+        grid.set(1, 2, true);
+        grid.set(2, 2, true);
 
-    // After a second round it is horizontal again.
-    let after_two = after_one.step(&rule, false);
-    assert_eq!(after_two, start);
-}
-
-#[test]
-fn text_output() {
-    let mut grid = Grid::new(3, 2);
-    grid.set(0, 0, true);
-    grid.set(2, 1, true);
-    assert_eq!(grid.to_text(), "#..\n..#\n");
-}
-
-#[test]
-fn same_seed_gives_same_grid() {
-    let a = Grid::random(10, 8, 0.4, 42);
-    let b = Grid::random(10, 8, 0.4, 42);
-    assert_eq!(a, b);
-}
-
-#[test]
-fn different_seed_gives_different_grid() {
-    let a = Grid::random(10, 8, 0.4, 1);
-    let b = Grid::random(10, 8, 0.4, 2);
-    assert_ne!(a, b);
-}
-
-#[test]
-fn fill_extremes() {
-    let empty = Grid::random(4, 4, 0.0, 7);
-    let full = Grid::random(4, 4, 1.0, 7);
-    for y in 0..4 {
-        for x in 0..4 {
-            assert!(!empty.get(x, y));
-            assert!(full.get(x, y));
+        for _ in 0..4 {
+            grid = grid.step(&rule, false);
         }
-    }
-}
 
-#[test]
-fn counts_alive_cells() {
-    let mut grid = Grid::new(3, 3);
-    assert_eq!(grid.count_alive(), 0);
-    grid.set(0, 0, true);
-    grid.set(2, 2, true);
-    assert_eq!(grid.count_alive(), 2);
-}
-
-#[test]
-fn glider_moves_diagonally() {
-    let rule = Rule::parse("B3/S23").unwrap();
-    let mut grid = Grid::new(8, 8);
-    // The five cells of a glider.
-    grid.set(1, 0, true);
-    grid.set(2, 1, true);
-    grid.set(0, 2, true);
-    grid.set(1, 2, true);
-    grid.set(2, 2, true);
-
-    for _ in 0..4 {
-        grid = grid.step(&rule, false);
+        // The same shape, moved one cell right and one cell down.
+        let mut expected = Grid::new(8, 8);
+        expected.set(2, 1, true);
+        expected.set(3, 2, true);
+        expected.set(1, 3, true);
+        expected.set(2, 3, true);
+        expected.set(3, 3, true);
+        assert_eq!(grid, expected);
     }
 
-    // The same shape, moved one cell right and one cell down.
-    let mut expected = Grid::new(8, 8);
-    expected.set(2, 1, true);
-    expected.set(3, 2, true);
-    expected.set(1, 3, true);
-    expected.set(2, 3, true);
-    expected.set(3, 3, true);
-    assert_eq!(grid, expected);
+    #[test]
+    fn side_neighbors_respect_edges() {
+        let grid = Grid::new(3, 3);
+        assert_eq!(grid.side_neighbors(1, 1).len(), 4);
+        assert_eq!(grid.side_neighbors(0, 0).len(), 2);
+        assert_eq!(grid.side_neighbors(2, 1).len(), 3);
+    }
 }
