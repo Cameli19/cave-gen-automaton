@@ -1,6 +1,7 @@
 //! Turning a cave into a treasure level.
 
 use crate::grid::Grid;
+use crate::rooms::keep_largest_room;
 use std::collections::VecDeque;
 
 /// Computes how many steps it takes to walk from `start` to every open cell.
@@ -96,6 +97,119 @@ pub fn shortest_path(
     path
 }
 
+/// Finds every dead end: an open cell with exactly one open neighbor
+/// (up, down, left or right). Cells are listed top to bottom, left to right.
+pub fn dead_ends(grid: &Grid) -> Vec<(usize, usize)> {
+    let mut result = Vec::new();
+    for y in 0..grid.height() {
+        for x in 0..grid.width() {
+            if grid.get(x, y) {
+                continue;
+            }
+            let mut open_neighbors = 0;
+            for (nx, ny) in grid.side_neighbors(x, y) {
+                if !grid.get(nx, ny) {
+                    open_neighbors += 1;
+                }
+            }
+            if open_neighbors == 1 {
+                result.push((x, y));
+            }
+        }
+    }
+    result
+}
+
+/// Finds nooks: open cells with at least four rock cells among their eight
+/// surrounding cells, such as corners. Positions outside the grid count as
+/// rock. Cells are listed top to bottom, left to right.
+///
+/// Caves made by cellular automata are smooth, so true dead ends are rare.
+/// Nooks give treasures somewhere to hide anyway.
+pub fn nooks(grid: &Grid) -> Vec<(usize, usize)> {
+    let mut result = Vec::new();
+    for y in 0..grid.height() {
+        for x in 0..grid.width() {
+            if !grid.get(x, y) && grid.count_neighbors(x, y, true) >= 4 {
+                result.push((x, y));
+            }
+        }
+    }
+    result
+}
+
+/// Chooses up to `max` treasure spots in dead ends and nooks.
+///
+/// The start and exit are never used, and neither are spots that cannot be
+/// reached from `start`. The spots farthest from the start come first.
+pub fn place_treasures(
+    grid: &Grid,
+    start: (usize, usize),
+    exit: (usize, usize),
+    max: usize,
+) -> Vec<(usize, usize)> {
+    let dist = distances_from(grid, start);
+    let width = grid.width();
+    let mut spots = dead_ends(grid);
+    for cell in nooks(grid) {
+        if !spots.contains(&cell) {
+            spots.push(cell);
+        }
+    }
+    let mut candidates: Vec<((usize, usize), usize)> = Vec::new();
+    for cell in spots {
+        if cell == start || cell == exit {
+            continue;
+        }
+        if let Some(steps) = dist[cell.1 * width + cell.0] {
+            candidates.push((cell, steps));
+        }
+    }
+    // Farthest first. The sort is stable, so ties keep their scan order.
+    candidates.sort_by_key(|candidate| std::cmp::Reverse(candidate.1));
+    let mut treasures = Vec::new();
+    for (cell, _) in candidates.into_iter().take(max) {
+        treasures.push(cell);
+    }
+    treasures
+}
+
+/// A finished treasure level.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Level {
+    /// The cave. Rock is alive (`true`) and open space is dead (`false`).
+    /// Only one room is left open.
+    pub grid: Grid,
+    /// Where the player starts.
+    pub start: (usize, usize),
+    /// The exit, the farthest reachable cell from the start.
+    pub exit: (usize, usize),
+    /// A shortest walk from the start to the exit, including both ends.
+    pub path: Vec<(usize, usize)>,
+    /// Treasure spots.
+    pub treasures: Vec<(usize, usize)>,
+}
+
+/// Builds a level from a cave.
+///
+/// Keeps only the largest room, then places the start, the exit, the
+/// shortest path and up to `max_treasures` treasures. Returns `None` if the
+/// cave has no open space.
+pub fn build_level(cave: &Grid, max_treasures: usize) -> Option<Level> {
+    let grid = keep_largest_room(cave);
+    let start = pick_start(&grid)?;
+    let exit = pick_exit(&grid, start)?;
+    let path = shortest_path(&grid, start, exit);
+    let treasures = place_treasures(&grid, start, exit, max_treasures);
+    Some(Level {
+        grid,
+        start,
+        exit,
+        path,
+        treasures,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -162,5 +276,51 @@ mod tests {
     fn no_path_to_an_unreachable_exit() {
         let grid = grid_from(&[".#."]);
         assert!(shortest_path(&grid, (0, 0), (2, 0)).is_empty());
+    }
+
+    #[test]
+    fn finds_dead_ends() {
+        let grid = grid_from(&["....", "##.#"]);
+        assert_eq!(dead_ends(&grid), vec![(0, 0), (3, 0), (2, 1)]);
+    }
+
+    #[test]
+    fn finds_nooks() {
+        let grid = grid_from(&["...", "...", "..."]);
+        assert_eq!(nooks(&grid), vec![(0, 0), (2, 0), (0, 2), (2, 2)]);
+    }
+
+    #[test]
+    fn treasures_skip_start_and_exit() {
+        let grid = grid_from(&["....", "##.#"]);
+        let treasures = place_treasures(&grid, (0, 0), (3, 0), 5);
+        assert!(treasures.contains(&(2, 1)));
+        assert!(!treasures.contains(&(0, 0)));
+        assert!(!treasures.contains(&(3, 0)));
+    }
+
+    #[test]
+    fn farthest_spots_get_treasure_first() {
+        let grid = grid_from(&[".....", "#.#.#"]);
+        let treasures = place_treasures(&grid, (0, 0), (4, 0), 1);
+        assert_eq!(treasures, vec![(3, 1)]);
+        assert!(place_treasures(&grid, (0, 0), (4, 0), 0).is_empty());
+    }
+
+    #[test]
+    fn builds_a_level() {
+        let cave = grid_from(&["....#.", "##..#.", "......"]);
+        let level = build_level(&cave, 3).unwrap();
+        assert_eq!(level.start, (0, 0));
+        assert_eq!(level.path.first(), Some(&level.start));
+        assert_eq!(level.path.last(), Some(&level.exit));
+        assert!(!level.treasures.contains(&level.start));
+        assert!(!level.treasures.contains(&level.exit));
+    }
+
+    #[test]
+    fn solid_rock_has_no_level() {
+        let cave = grid_from(&["###", "###"]);
+        assert!(build_level(&cave, 3).is_none());
     }
 }
