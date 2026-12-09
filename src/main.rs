@@ -16,6 +16,7 @@ fn main() {
         println!("  WIDTH, HEIGHT  size of the grid, like 40 and 20");
         println!("  ROUNDS         how many rounds to play, like 5");
         println!("  SEED           any number; the same seed gives the same start");
+        println!("  PNG            optional file name to save a picture, like cave.png");
         println!("Example: cargo run -- cave 40 20 5 42");
         return;
     }
